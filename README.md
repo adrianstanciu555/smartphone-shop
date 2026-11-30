@@ -80,6 +80,7 @@ npm ci
 npx playwright install chromium
 npm test                     # builds the app, serves it on :3100, resets the DB, runs the suite
 npm run allure               # same, then builds an Allure report; view it with npm run allure:open
+npx playwright test --config examples/design-patterns/playwright.config.ts   # builder and factory examples, no app or DB needed
 ```
 
 ## Project Structure
@@ -133,6 +134,8 @@ Implemented so far: one Playwright + TypeScript suite in [tests/e2e](tests/e2e/R
 
 Both projects check results in the database as well. Results are reported as the Playwright HTML report and as an **Allure Report 3** report (Node.js only, no Java) with labels, API request/response attachments (passwords and card data redacted), failure categories and local history (see [tests/e2e/ALLURE.md](tests/e2e/ALLURE.md)). Postman/Newman, Jest, k6 and ZAP are not set up yet.
 
+Test data is created with factories (`newCustomer()`, `checkoutBody()`, `fakeProduct()`, `ProductsApiMock`). Runnable builder and factory examples, with explanations and step-by-step notes, are in [tests/e2e/examples/design-patterns](tests/e2e/examples/design-patterns/README.md). They run separately from the 122-test suite and need no app or database; see [how to run them](tests/e2e/examples/design-patterns/README.md#how-to-run).
+
 ### Test mindmaps
 
 Three Mermaid mindmaps give a visual overview, from the whole project down to single tests. They render on GitHub and in the VS Code Markdown preview with white text on colored branches.
@@ -170,6 +173,7 @@ Three Mermaid mindmaps give a visual overview, from the whole project down to si
 - [Frontend reference app](frontend/README.md): setup, routes, test cards, and business rules as implemented
 - [E2E tests](tests/e2e/README.md): Playwright framework, commands, conventions, API tests and API mocks
 - [Allure reports](tests/e2e/ALLURE.md): how to run, read and extend the Allure reports locally and in CI
+- [Builder and factory patterns](tests/e2e/examples/design-patterns/README.md): what the two patterns are, where the suite uses them, and 15 runnable examples
 - [Framework mindmap](tests/e2e/framework-mindmap.md) and [API tests mindmap](tests/e2e/tests/api/api-tests-mindmap.md): visual overviews of the test suite
 - [OpenAPI contract](docs/openapi.yaml): target REST API for the NestJS backend (a subset is served by the reference app under `/api/v1`)
 - [Project mindmap](docs/mindmap.md): summary, current project and target architecture, customer flow, external services, with links to all docs

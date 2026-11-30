@@ -141,7 +141,7 @@ BDD examples are in [tests/e2e/examples/bdd](tests/e2e/examples/bdd/README.md): 
 
 ### Test mindmaps
 
-Three Mermaid mindmaps give a visual overview, from the whole project down to single tests. They render on GitHub and in the VS Code Markdown preview with white text on colored branches.
+Five Mermaid mindmaps give a visual overview, from the whole project down to single tests. They render on GitHub and in the VS Code Markdown preview with white text on colored branches.
 
 - [Project mindmap](docs/mindmap.md): a summary of the project with links to all docs, and four diagrams.
   - **Current project:** reference app, database, E2E suite, CI, test design docs, MCP exploratory runs.
@@ -158,6 +158,8 @@ Three Mermaid mindmaps give a visual overview, from the whole project down to si
   - **Framework:** `ApiClient` (one method per endpoint, `expectStatus` / `expectError`), contracts as asymmetric matchers that fail on unexpected fields, the `api` / `customerApi` / `newCustomerApi` fixtures, `API_PRODUCTS` with their own stock, and `DbHelper`.
   - **Products (23), Auth (14), Cart (17), Checkout and orders (12):** paging and query validation (422), login, cookie and session errors (401, 415, 400), cart rules and stock (409, 404), idempotent checkout, declined payments (402), delivery fees and order isolation.
   - **Mocked API UI (12):** the `ProductsApiMock` modes (`respondWith`, `failWith`, `abort`, `held`, `patchRealResponse`) and the search suggestion scenarios.
+- [Builder and factory patterns mindmap](tests/e2e/examples/design-patterns/mindmap.md): what each pattern is, the factories already in the suite, the example builders and factories, best practices, the 15 example tests and how to run them.
+- [BDD support mindmap](tests/e2e/examples/bdd/mindmap.md): BDD and Gherkin, how `playwright-bdd` generates and runs the tests, the setup, the 9 scenarios (12 tests) with their tags, the step definitions, how to run them and the BDD best practices.
 
 ## Business Rules
 

@@ -2,6 +2,8 @@
 
 Two creational design patterns for test data, with runnable examples based on this project. The examples live in `tests/e2e/examples/design-patterns/` and run on their own: they need no browser, app or database, and are not part of the 122-test suite.
 
+Visual overview: [builder and factory patterns mindmap](mindmap.md).
+
 ## How to run
 
 Prerequisite: `npm ci` in `tests/e2e` (the same install as for the main suite). No `npx playwright install`, `.env.local`, PostgreSQL or running app is needed.

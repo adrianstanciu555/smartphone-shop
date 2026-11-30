@@ -2,6 +2,8 @@
 
 Runnable Behaviour-Driven Development (BDD) examples for the Smartphone Shop. Scenarios are written in Gherkin (`.feature` files), and the Playwright runner runs them against the real app through [playwright-bdd](https://vitalets.github.io/playwright-bdd/). They are kept separate from the 122-test main suite.
 
+Visual overview: [BDD support mindmap](mindmap.md).
+
 ## What is BDD?
 
 **Behaviour-Driven Development** describes how the system should behave as concrete examples in plain language, written together by the product owner, developers and testers. The same text is the requirement, the documentation and the automated test.

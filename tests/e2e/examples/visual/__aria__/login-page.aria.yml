@@ -1,0 +1,8 @@
+- main:
+  - heading "Log in" [level=1]
+  - paragraph: Use any email and password. A new account is created on first login.
+  - text: Email
+  - textbox "Email"
+  - text: Password
+  - textbox "Password"
+  - button "Log in"

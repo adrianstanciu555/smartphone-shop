@@ -12,6 +12,8 @@
     "test:api": "playwright test --project=api",
     "test:mocks": "playwright test tests/mocks",
     "test:bdd": "bddgen --config examples/bdd/playwright.config.ts && playwright test --config examples/bdd/playwright.config.ts",
+    "test:visual": "playwright test --config examples/visual/playwright.config.ts",
+    "test:visual:update": "playwright test --config examples/visual/playwright.config.ts --update-snapshots",
     "report": "playwright show-report",
     "allure": "allure run -- node node_modules/@playwright/test/cli.js test",
     "allure:generate": "allure generate --clean",

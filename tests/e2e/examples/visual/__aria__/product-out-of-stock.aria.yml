@@ -1,0 +1,13 @@
+- article:
+  - img "Illustration of a black 20W USB-C Charger"
+  - link "← Back to catalog":
+    - /url: /catalog
+  - paragraph: Baseus
+  - heading "Baseus 20W USB-C Charger Black" [level=1]
+  - paragraph: "SKU: BASEUS-20W-USB-C-CHARGER-BLACK | Rating: 3.9 / 5"
+  - text: /€\d+\.\d+ Out of stock/
+  - paragraph: Price includes VAT.
+  - text: Quantity
+  - combobox "Quantity" [disabled]:
+    - option "1" [selected]
+  - button "Out of stock" [disabled]

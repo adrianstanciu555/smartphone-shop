@@ -13,6 +13,7 @@ export class CatalogPage extends BasePage {
   readonly productNames: Locator;
   readonly noResults: Locator;
   readonly productImages: Locator;
+  readonly suggestionsPanel: Locator;
   readonly suggestions: Locator;
   readonly suggestionNames: Locator;
   readonly suggestionPrices: Locator;
@@ -32,6 +33,7 @@ export class CatalogPage extends BasePage {
     this.noResults = page.getByTestId("no-results");
     this.productImages = this.productCards.getByTestId("product-image");
     const panel = page.getByTestId("search-suggestions");
+    this.suggestionsPanel = panel;
     this.suggestions = panel.getByTestId("suggestion");
     this.suggestionNames = panel.getByTestId("suggestion-name");
     this.suggestionPrices = panel.getByTestId("suggestion-price");

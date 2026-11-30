@@ -82,6 +82,7 @@ npm test                     # builds the app, serves it on :3100, resets the DB
 npm run allure               # same, then builds an Allure report; view it with npm run allure:open
 npx playwright test --config examples/design-patterns/playwright.config.ts   # builder and factory examples, no app or DB needed
 npm run test:bdd             # BDD (Gherkin) example scenarios against the app on :3100, no DB reset
+npm run test:visual          # visual regression examples (screenshots + ARIA snapshots) against the app on :3100
 ```
 
 ## Project Structure
@@ -139,9 +140,11 @@ Test data is created with factories (`newCustomer()`, `checkoutBody()`, `fakePro
 
 BDD examples are in [tests/e2e/examples/bdd](tests/e2e/examples/bdd/README.md): 9 Gherkin scenarios (12 tests) for the catalog, cart and checkout, run by Playwright through `playwright-bdd` and reusing the suite's page objects and fixtures. The README explains BDD and Gherkin, the setup steps and [how to run them](tests/e2e/examples/bdd/README.md#how-to-run) (`npm run test:bdd`). They are not part of the 122-test suite or CI.
 
+Visual regression examples are in [tests/e2e/examples/visual](tests/e2e/examples/visual/README.md): 7 screenshot tests (`toHaveScreenshot`) and 2 ARIA snapshot tests (`toMatchAriaSnapshot`) for the login, catalog, product, cart, checkout and search suggestion views, with Windows baselines. The README explains visual testing, the setup, [how to run and update them](tests/e2e/examples/visual/README.md#how-to-run) (`npm run test:visual`, `npm run test:visual:update`) and how they were verified. They are not part of the 122-test suite or CI.
+
 ### Test mindmaps
 
-Five Mermaid mindmaps give a visual overview, from the whole project down to single tests. They render on GitHub and in the VS Code Markdown preview with white text on colored branches.
+Six Mermaid mindmaps give a visual overview, from the whole project down to single tests. They render on GitHub and in the VS Code Markdown preview with white text on colored branches.
 
 - [Project mindmap](docs/mindmap.md): a summary of the project with links to all docs, and four diagrams.
   - **Current project:** reference app, database, E2E suite, CI, test design docs, MCP exploratory runs.
@@ -160,6 +163,7 @@ Five Mermaid mindmaps give a visual overview, from the whole project down to sin
   - **Mocked API UI (12):** the `ProductsApiMock` modes (`respondWith`, `failWith`, `abort`, `held`, `patchRealResponse`) and the search suggestion scenarios.
 - [Builder and factory patterns mindmap](tests/e2e/examples/design-patterns/mindmap.md): what each pattern is, the factories already in the suite, the example builders and factories, best practices, the 15 example tests and how to run them.
 - [BDD support mindmap](tests/e2e/examples/bdd/mindmap.md): BDD and Gherkin, how `playwright-bdd` generates and runs the tests, the setup, the 9 scenarios (12 tests) with their tags, the step definitions, how to run them and the BDD best practices.
+- [Visual tests mindmap](tests/e2e/examples/visual/mindmap.md): what visual tests are, screenshots vs ARIA snapshots, the config, the step-by-step logic of each test, the 9 tests, how they stay stable, how to run and update them, and how they were verified.
 
 ## Business Rules
 
@@ -180,6 +184,7 @@ Five Mermaid mindmaps give a visual overview, from the whole project down to sin
 - [Allure reports](tests/e2e/ALLURE.md): how to run, read and extend the Allure reports locally and in CI
 - [Builder and factory patterns](tests/e2e/examples/design-patterns/README.md): what the two patterns are, where the suite uses them, and 15 runnable examples
 - [BDD support](tests/e2e/examples/bdd/README.md): what BDD and Gherkin are, how `playwright-bdd` runs `.feature` files, 9 example scenarios, setup steps and how to run them
+- [Visual tests](tests/e2e/examples/visual/README.md): screenshot and ARIA snapshot comparison, baselines per OS, 9 example tests, how to run, update and verify them
 - [Framework mindmap](tests/e2e/framework-mindmap.md) and [API tests mindmap](tests/e2e/tests/api/api-tests-mindmap.md): visual overviews of the test suite
 - [OpenAPI contract](docs/openapi.yaml): target REST API for the NestJS backend (a subset is served by the reference app under `/api/v1`)
 - [Project mindmap](docs/mindmap.md): summary, current project and target architecture, customer flow, external services, with links to all docs

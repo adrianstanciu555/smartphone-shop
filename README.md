@@ -81,6 +81,7 @@ npx playwright install chromium
 npm test                     # builds the app, serves it on :3100, resets the DB, runs the suite
 npm run allure               # same, then builds an Allure report; view it with npm run allure:open
 npx playwright test --config examples/design-patterns/playwright.config.ts   # builder and factory examples, no app or DB needed
+npm run test:bdd             # BDD (Gherkin) example scenarios against the app on :3100, no DB reset
 ```
 
 ## Project Structure
@@ -136,6 +137,8 @@ Both projects check results in the database as well. Results are reported as the
 
 Test data is created with factories (`newCustomer()`, `checkoutBody()`, `fakeProduct()`, `ProductsApiMock`). Runnable builder and factory examples, with explanations and step-by-step notes, are in [tests/e2e/examples/design-patterns](tests/e2e/examples/design-patterns/README.md). They run separately from the 122-test suite and need no app or database; see [how to run them](tests/e2e/examples/design-patterns/README.md#how-to-run).
 
+BDD examples are in [tests/e2e/examples/bdd](tests/e2e/examples/bdd/README.md): 9 Gherkin scenarios (12 tests) for the catalog, cart and checkout, run by Playwright through `playwright-bdd` and reusing the suite's page objects and fixtures. The README explains BDD and Gherkin, the setup steps and [how to run them](tests/e2e/examples/bdd/README.md#how-to-run) (`npm run test:bdd`). They are not part of the 122-test suite or CI.
+
 ### Test mindmaps
 
 Three Mermaid mindmaps give a visual overview, from the whole project down to single tests. They render on GitHub and in the VS Code Markdown preview with white text on colored branches.
@@ -174,6 +177,7 @@ Three Mermaid mindmaps give a visual overview, from the whole project down to si
 - [E2E tests](tests/e2e/README.md): Playwright framework, commands, conventions, API tests and API mocks
 - [Allure reports](tests/e2e/ALLURE.md): how to run, read and extend the Allure reports locally and in CI
 - [Builder and factory patterns](tests/e2e/examples/design-patterns/README.md): what the two patterns are, where the suite uses them, and 15 runnable examples
+- [BDD support](tests/e2e/examples/bdd/README.md): what BDD and Gherkin are, how `playwright-bdd` runs `.feature` files, 9 example scenarios, setup steps and how to run them
 - [Framework mindmap](tests/e2e/framework-mindmap.md) and [API tests mindmap](tests/e2e/tests/api/api-tests-mindmap.md): visual overviews of the test suite
 - [OpenAPI contract](docs/openapi.yaml): target REST API for the NestJS backend (a subset is served by the reference app under `/api/v1`)
 - [Project mindmap](docs/mindmap.md): summary, current project and target architecture, customer flow, external services, with links to all docs

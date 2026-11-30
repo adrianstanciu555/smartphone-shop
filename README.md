@@ -62,15 +62,15 @@ Launch targets: 1,000 orders, and a minimum stock of 2,000 smartphones and 5,000
 | Monitoring | OpenTelemetry, Grafana/Prometheus, Sentry |
 | Testing | Playwright (TypeScript), Postman/Newman, Jest, k6, OWASP ZAP, Allure |
 
-The local reference app uses only part of this stack: Next.js with server actions talking to PostgreSQL directly, a small cookie-authenticated JSON API under `/api/v1`, a signed session cookie, and a simulated card payment. See [frontend/README.md](frontend/README.md) for details.
+The local reference app uses only part of this stack: Next.js 16 (React 19, Tailwind CSS 4) with server actions talking to PostgreSQL 17 directly through `pg`, a small cookie-authenticated JSON API under `/api/v1`, Argon2 password hashing, a signed HS256 session cookie (8 hours), `zod` validation and a simulated card payment. See [frontend/README.md](frontend/README.md) for details.
 
 ## Quick Start
 
-Requires Node.js 24+ and PostgreSQL 17.
+Requires Node.js 24+ and PostgreSQL 17, with a database and an owner role that may recreate the `public` schema and the `citext` and `pg_trgm` extensions (see [frontend/README.md](frontend/README.md#setup)).
 
 ```bash
 cd frontend
-cp .env.example .env.local   # then set DATABASE_URL and SESSION_SECRET
+cp .env.example .env.local   # then set DATABASE_URL, SESSION_SECRET and ENABLE_TEST_RESET=true
 npm ci
 npm run db:reset             # schema + 100 seeded products
 npm run dev                  # http://localhost:3000
@@ -84,7 +84,7 @@ npm run allure               # same, then builds an Allure report; view it with 
 
 ## Project Structure
 
-Current layout. The [project mindmap](docs/mindmap.md) shows both the current project and the full target architecture, including `backend/` and `infrastructure/`.
+Current layout. The [project mindmap](docs/mindmap.md) shows both the current project and the planned target architecture.
 
 ```text
 smartphone-shop/
@@ -101,7 +101,19 @@ smartphone-shop/
 └── .vscode/                 # MCP server configuration (Playwright MCP, Figma MCP)
 ```
 
-Planned, not yet created: `backend/` (NestJS API) and `infrastructure/` (Docker, Terraform).
+Planned, not yet created (see [docs/context.md](docs/context.md) and the [target architecture mindmap](docs/mindmap.md#target-architecture-planned)):
+
+- `backend/`: NestJS modular monolith implementing the REST contract in [docs/openapi.yaml](docs/openapi.yaml) (auth, users, catalog, cart, checkout, orders, inventory, shipping, admin).
+  - JWT access and refresh tokens; roles `customer`, `catalog_manager`, `support_agent` and `admin`.
+  - Sign-up with email verification, password reset, address book, login locked or rate limited after 5 failed attempts.
+  - Checkout that reserves stock and creates a Stripe PaymentIntent, plus a signature-verified, idempotent Stripe webhook.
+  - Order history, cancellation before shipment, courier tracking, returns within 30 days of delivery.
+  - Until it exists, the reference app serves a subset under `/api/v1` that uses the session cookie instead of bearer tokens, takes the address and test-card fields in the `POST /checkout` body instead of `addressId`, and returns 402 `payment_declined` for a declined card.
+- `infrastructure/`: Docker and Terraform for AWS.
+  - ECS Fargate, RDS, ElastiCache, S3 + CloudFront for images and static assets.
+  - Dev, Staging, Performance and Production environments.
+  - Monitoring with OpenTelemetry, Grafana/Prometheus and Sentry.
+  - CI/CD on GitHub Actions. Today `.github/workflows/e2e.yml` only runs frontend lint, E2E typecheck and both Playwright projects against a Postgres 17 service, and uploads the HTML and Allure reports.
 
 ## Testing Strategy
 
@@ -119,7 +131,7 @@ Implemented so far: one Playwright + TypeScript suite in [tests/e2e](tests/e2e/R
 - **`chromium`:** UI tests through page objects, plus UI tests that mock the browser's API calls with `page.route()`.
 - **`api`:** browserless REST API tests for `/api/v1`.
 
-Both projects check results in the database as well. Results are reported as the Playwright HTML report and as an **Allure Report 3** report with labels, API request/response attachments, failure categories and local history (see [tests/e2e/ALLURE.md](tests/e2e/ALLURE.md)). Postman/Newman, Jest, k6 and ZAP are not set up yet.
+Both projects check results in the database as well. Results are reported as the Playwright HTML report and as an **Allure Report 3** report (Node.js only, no Java) with labels, API request/response attachments (passwords and card data redacted), failure categories and local history (see [tests/e2e/ALLURE.md](tests/e2e/ALLURE.md)). Postman/Newman, Jest, k6 and ZAP are not set up yet.
 
 ### Test mindmaps
 
@@ -132,17 +144,23 @@ Three Mermaid mindmaps give a visual overview, from the whole project down to si
   - **External services:** the planned Stripe, courier and email/SMS integrations.
 
 - [Framework mindmap](tests/e2e/framework-mindmap.md): the whole Playwright framework.
-  - **Setup and run:** config, projects, web server, global database reset, environment variables, scripts, CI.
+  - **Setup and run:** config, projects, web server, global database reset, environment variables, scripts, Allure Report 3, CI.
   - **Framework layers:** page objects, fixtures, test data, DB helper, API client, mocks, utils.
   - **Conventions:** the rules that keep parallel tests isolated.
   - **Specs:** every UI, mocked-API and API spec, with test counts.
-- [API tests mindmap](tests/e2e/tests/api/api-tests-mindmap.md): a detailed view of the 66 REST API tests (products, auth, cart, checkout and orders) and the 12 mocked-API UI tests. Each branch lists the scenarios covered, such as paging and validation (422), auth and session errors (401, 415, 400), cart limits and stock, idempotent checkout, declined payments, delivery fees and order isolation.
+- [API tests mindmap](tests/e2e/tests/api/api-tests-mindmap.md): a detailed view of the 66 REST API tests and the 12 mocked-API UI tests.
+  - **Framework:** `ApiClient` (one method per endpoint, `expectStatus` / `expectError`), contracts as asymmetric matchers that fail on unexpected fields, the `api` / `customerApi` / `newCustomerApi` fixtures, `API_PRODUCTS` with their own stock, and `DbHelper`.
+  - **Products (23), Auth (14), Cart (17), Checkout and orders (12):** paging and query validation (422), login, cookie and session errors (401, 415, 400), cart rules and stock (409, 404), idempotent checkout, declined payments (402), delivery fees and order isolation.
+  - **Mocked API UI (12):** the `ProductsApiMock` modes (`respondWith`, `failWith`, `abort`, `held`, `patchRealResponse`) and the search suggestion scenarios.
 
 ## Business Rules
 
 - Browsing is open; adding to cart and buying require a registered account.
+- At most 10 units of one product in the cart, and never more than the stock.
+- Prices are in EUR with 5% VAT included. Standard delivery costs €4.99 and is free from a €50.00 subtotal; express costs €9.99.
 - Stock is reserved at checkout and released if payment fails. (The reference app has no reservation yet: it locks stock rows and deducts stock only when the payment succeeds.)
-- Returns are accepted within 30 days of delivery.
+- Customers see only their own orders; another customer's order returns 404.
+- Orders can be cancelled before shipment; returns are accepted within 30 days of delivery.
 - Card data is handled only by the payment provider (PCI DSS).
 - GDPR applies to customer data.
 
@@ -171,7 +189,7 @@ What the implementation commits delivered (first three verified on 2026-11-26 fr
 | `68025c6` | CI fix | Playwright waits for `/login` instead of `/catalog`, so the server is ready before globalSetup creates the schema on CI's empty database. |
 | `45c7c54` | Documentation | README update for the image and CI fix commits and the CI results. |
 | `acbdd99` | REST API, API tests and mocks | Squash of the `feat/api-tests-allure` branch (deleted after the merge). JSON API under `/api/v1` (auth, products, categories, cart, checkout with `Idempotency-Key`, orders), live search suggestions on the catalog, 66 API tests (`api` project), 12 mocked-API UI tests, 1 API-setup UI test, framework and API test mindmaps, documentation updates. |
-| `acbdd99` | Allure reporting | Allure Report 3 for all tests (`allure-playwright`, `allurerc.mjs`): automatic layer/epic/feature/severity labels, request/response attachments for every API call, failure categories, local history, CI artifact. Guide in [tests/e2e/ALLURE.md](tests/e2e/ALLURE.md). |
+| `acbdd99` | Allure reporting | Allure Report 3 for all tests (`allure-playwright`, `allurerc.mjs`): automatic layer/epic/feature/severity labels, request/response attachments for every API call (passwords and card data redacted), failure categories, local history, CI artifact. Guide in [tests/e2e/ALLURE.md](tests/e2e/ALLURE.md). |
 
 E2E coverage (122 tests in 10 spec files, 8 tagged `@smoke`: 4 UI and 4 API):
 
@@ -182,11 +200,11 @@ E2E coverage (122 tests in 10 spec files, 8 tagged `@smoke`: 4 UI and 4 API):
 | `cart.spec.ts` | 10 | Login required, add with quantity, merge quantities, 10-unit limit, update totals, browser max validation, remove items, empty-cart checkout redirect, cart filled through the API shown in the UI |
 | `checkout.spec.ts` | 9 | Paid order with stock deduction, delivery fees, declined card with retry, express delivery kept after errors, required fields, 4 invalid-card cases |
 | `access-control.spec.ts` | 5 | Anonymous redirects (cart, checkout, order), another customer's order returns 404, tampered session cookie |
-| `mocks/search-suggestions.spec.ts` | 12 | Search suggestions against a mocked API: rendering, request parameters and debounce, min length, empty, loading, HTTP 500/503/429, network failure, modified real response, link target, HTML injection |
-| `api/products.api.spec.ts` | 23 | Paging, category filter, case-insensitive search, SQL wildcards, 422 for invalid query parameters, product details vs database, availability, 404s, categories |
-| `api/auth.api.spec.ts` | 14 | Login registers and sets an HttpOnly cookie, `users/me`, wrong password, 422/415/400 bodies, logout, forged cookie, 401 on 6 protected endpoints |
-| `api/cart.api.spec.ts` | 17 | Empty cart, totals, merging, 10-unit limit, 5 invalid inputs, out of stock, unknown product, update, not-in-cart checked before stock, remove, clear, isolation between customers |
-| `api/checkout.api.spec.ts` | 12 | Paid order with stock deduction, idempotent replay, declined card with retry, 3 delivery-fee cases, empty cart, missing/invalid `Idempotency-Key`, field validation, another customer's order, malformed id |
+| `mocks/search-suggestions.spec.ts` | 12 | Search suggestions against a mocked API (`ProductsApiMock`): rendering, request parameters and debounce, no request under 2 characters, empty, loading (held response), HTTP 500/503/429, network failure, modified real response, link target, HTML injection rendered as text |
+| `api/products.api.spec.ts` | 23 | Paging (default size 20, disjoint pages, partial last page, empty page past the end), category filter (6 categories), case-insensitive search, SQL wildcards, 422 for unknown category, `page` 0 or not a number, `pageSize` 0 or 101, `q` over 100 characters, product details vs database, availability, 404 for unknown, malformed and SQL-injection ids, categories |
+| `api/auth.api.spec.ts` | 14 | Login registers and sets an HttpOnly SameSite cookie, no extra user fields, `users/me`, wrong password, 422/415/400 bodies, logout, forged cookie, 401 on 6 protected endpoints |
+| `api/cart.api.spec.ts` | 17 | Empty cart, totals, merging, 10-unit limit across adds, 5 invalid inputs (quantity 0, 11, 1.5, string, malformed `productId`), out of stock (409), unknown product, update, not-in-cart (404) checked before stock, remove, clear (204), isolation between customers |
+| `api/checkout.api.spec.ts` | 12 | Paid order with totals, VAT, stock deduction and emptied cart, idempotent replay charged once, declined card (402) with stock and cart kept and retry, 3 delivery-fee cases, empty cart (409), missing/invalid `Idempotency-Key` (400), field validation without echoing card data, another customer's order, malformed id |
 
 Verification results:
 
@@ -198,7 +216,7 @@ Verification results:
 | Relative links in the README files | All valid |
 | GitHub Actions run on `68025c6` | [Passed](https://github.com/adrianstanciu555/smartphone-shop/actions/runs/45849557296) (lint, typecheck, 43 E2E tests). The run on `f7e68ff` failed with a web server timeout, fixed in `68025c6`. |
 | Local `npx playwright test` after the REST API work (production build, 4 workers, 2026-11-26) | 121 passed in 2.0 min; frontend lint and type-check and E2E type-check pass. |
-| Local `npm run allure` after the code review (2026-11-26) | 122 passed in 2.1 min; 122 Allure results with labels and API attachments, report and history generated; frontend lint and type-check and E2E type-check pass. |
+| Local `npm run allure` after the code review (2026-11-26) | 122 passed in 2.1 min; 122 Allure results with labels and API attachments, report and history generated; `npm run allure -- --project=api` passed and history grew to 2 runs; frontend lint and type-check and E2E type-check pass. |
 | GitHub Actions run on `14f027b` (branch `feat/api-tests-allure`, manual dispatch, 2026-11-26; same code as `acbdd99`) | [Passed](https://github.com/adrianstanciu555/smartphone-shop/actions/runs/45891413207): lint, typecheck, 122 tests in 51 s on a fresh database, Allure report generated and uploaded (`allure-report` artifact, 3 MB) next to `playwright-report`. |
 | GitHub Actions run on `acbdd99` (push to `main`, 2026-11-26) | [Passed](https://github.com/adrianstanciu555/smartphone-shop/actions/runs/45893176165): lint, typecheck, 122 tests in 42 s, `playwright-report` and `allure-report` artifacts uploaded. |
 
@@ -211,7 +229,7 @@ Known limitations:
 
 ### Product images
 
-One small image per product (48 files, about 55 KB in total, 320 px, each under 13 KB), seeded into `product_images` from `docs/product-images.csv` and shown on the catalog cards and product page.
+One small image per product (47 files: 6 WebP photos and 41 SVG drawings, about 52 KB in total, 320 px, each under 13 KB), seeded into `product_images` from `docs/product-images.csv` and shown on the catalog cards and product page.
 
 - **Photos:** six phone models (iPhone 15, Pixel 8, Galaxy S24, Xperia 1 V, OPPO Find X7, Vivo X100) use freely licensed Wikimedia Commons photos (CC BY-SA 4.0 / CC0), converted to WebP.
 - **Drawings:** HONOR Magic6, Motorola Edge 40, OnePlus Nord 3, Redmi Note 13 and all accessories use SVG drawings, because no suitable free photo exists.
@@ -240,7 +258,7 @@ One small image per product (48 files, about 55 KB in total, 320 px, each under 
 - [ ] Replace the simulated payment with Stripe
 - [ ] Implement orders, inventory, and shipping (order history, tracking, cancellation, returns, stock reservation)
 - [ ] Build admin back office
-- [ ] Login rate limiting and account lockout
+- [ ] Login rate limiting and account lockout (429 after 5 failed attempts, per the OpenAPI contract)
 - [ ] Cross-browser E2E (Firefox, WebKit)
 - [ ] Performance and security testing
 - [ ] Launch

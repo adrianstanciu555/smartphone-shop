@@ -123,6 +123,7 @@ mindmap
         Empty and loading states
         HTTP 500, 503, 429
         Network failure
+        Modified real response
         Link to product page
         HTML injection rendered as text
 ```

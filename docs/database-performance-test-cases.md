@@ -37,6 +37,40 @@ Observations:
 - Q3-01 and Q1 use Seq Scans only because the tables are small. At scale they must switch to the index (the Q1 and Q3 pass criteria above check this).
 - Take the median of at least 5 runs when repeating (PT-01); a single run is indicative only.
 
+## Scaled benchmark and thresholds (100,000 users, 10,000 products, 200,000 orders)
+
+Produced by `node tests/performance/monitor.mjs` after `node tests/performance/seed-scaled.mjs`, 2026-12-14, on two environments with the same dataset sizes (the data is random, so row counts and buffer hits differ slightly between seeds):
+
+- **Local:** PostgreSQL 17.11 on Windows (your machine), one run.
+- **CI:** GitHub Actions `ubuntu-latest`, PostgreSQL 17.12 service with default settings (128 MB `shared_buffers`), [run #1](https://github.com/adrianstanciu555/smartphone-shop/actions/runs/49318729783) (`performance-results` artifact). 0 failures, 0 warnings.
+
+Each case is 1 warm-up plus 20 measured runs. The limits are enforced from `tests/performance/budgets.json` by the **Performance** workflow (`.github/workflows/perf.yml`), which fails on a breach. The p95 budgets are the proposed targets from the tables below and are **not signed off yet**. Headroom is the budget divided by the CI p95.
+
+| Case | Local p50 / p95 | CI p50 / p95 | p95 budget | CI headroom | CI rows | CI buffer hits | Plan (CI) | Plan check |
+|---|---|---|---|---|---|---|---|---|
+| Q1-01 Login, existing email | 0.028 / 0.038 ms | 0.030 / 0.038 ms | 5 ms | ~130x | 1 | 4 | Index Scan `users` | no Seq Scan on `users` |
+| Q1-02 Login, unknown email | 0.027 / 0.048 ms | 0.020 / 0.024 ms | 5 ms | ~210x | 0 | 3 | Index Scan `users` | no Seq Scan on `users` |
+| Q1-03 Login, mixed-case email | 0.030 / 0.044 ms | 0.031 / 0.042 ms | 5 ms | ~120x | 1 | 4 | Index Scan `users` | no Seq Scan on `users` |
+| Q2-01 Full catalog list | 48.8 / 60.3 ms | 48.7 / 52.0 ms | 500 ms | ~10x | 10,000 | 30,549 | Seq Scans on `products`, `brands`, `stock_levels`; Index Scan `product_images` | none |
+| Q2-02 Category filter | 0.345 / 0.660 ms | 0.436 / 0.552 ms | 200 ms | ~360x | 1,667 | 235 | Bitmap Index Scan `products` | none |
+| Q2-03 Search `ILIKE '%pro%'` | 2.0 / 3.2 ms | 1.95 / 2.03 ms | 200 ms | ~100x | 2,856 | 236 | Bitmap Index Scan `products` | none |
+| Q2-04 Search, no match | 0.011 / 0.013 ms | 0.011 / 0.022 ms | 100 ms | ~4,500x | 0 | 7 | Bitmap Index Scan `products` | none |
+| Q2-07 Search with `%` | 5.7 / 6.8 ms | 4.7 / 6.7 ms | 500 ms | ~74x | 0 | 232 | Seq Scan `products` | none |
+| Q3-01 Stock check | 0.009 / 0.012 ms | 0.011 / 0.022 ms | 5 ms | ~230x | 1 | 3 | Index Scan `stock_levels` | no Seq Scan on `stock_levels` |
+| Q3-05 Cart view | 0.054 / 0.084 ms | 0.042 / 0.052 ms | 50 ms | ~960x | 3 | 24 | Index Scan `carts`, Bitmap Index Scan `cart_items` | no Seq Scan on `carts`, `cart_items` |
+| Q3-06 Cart count | 0.025 / 0.041 ms | 0.028 / 0.030 ms | 20 ms | ~670x | 1 | 9 | Index Scan `carts`, Bitmap Index Scan `cart_items` | no Seq Scan on `carts`, `cart_items` |
+| Q5-06 Order history (heaviest user) | 0.143 / 0.241 ms | 0.177 / 0.297 ms | 50 ms | ~170x | 655 | 629 | Index Scan `orders` | no Seq Scan on `orders` |
+
+CI and local agree closely, so the shared runner is not much slower than a dev machine on this workload. Treat the sub-0.1 ms figures as noise-dominated.
+
+How the gate works:
+- **Latency:** a case fails when its measured p95 is above the budget. `max_buffer_hits` can be added per case in `budgets.json`; no case uses it yet.
+- **Plan shape:** the "no Seq Scan" checks run only when the dataset has at least 10,000 users (`scaled_min_users`), because the planner correctly prefers Seq Scans on tiny tables.
+- **Drift:** with `--compare previous.json` (CI keeps the last `main` result in the Actions cache), a case warns when p95 grows by more than 20% and more than 1 ms. It does not fail the build.
+- **Read this carefully:** the budgets have about 10x to 4,500x headroom on the CI numbers, so they catch large regressions (a dropped index, an N+1 query) but not small slowdowns. Tighten them once CI timings are known. Shared CI runners are noisy, so keep a wide margin.
+- **Known risk:** Q2-01 is the heaviest case (about 30,500 buffer hits, `listProducts` has no pagination). It grows with the product count, so at 50,000 products (PT-00) it needs re-measuring against its 500 ms budget.
+- **Not covered:** the write and concurrency cases (Q3-02 to Q5-05) have thresholds below but no automated check yet.
+
 Every test below must therefore run on a **scaled dataset** (see PT-00) before its results are meaningful.
 
 ## Test data and environment
@@ -124,7 +158,7 @@ SELECT
 - **Automated monitor (read-only cases)**: `tests/performance/monitor.mjs` runs the same 12 read-only cases as `baseline.mjs` (shared in `cases.mjs`) and checks them against `budgets.json`: p95 latency, and (when the dataset has at least 10,000 users) that Q1, Q3 and Q5-06 use indexes instead of Seq Scans. It exits 1 on a breach and prints a warning when p95 grows more than 20% (and more than 1 ms) against `--compare previous.json`. `.github/workflows/perf.yml` runs it on PRs touching `database/**` or `frontend/lib/**`, on pushes to `main`, and nightly, against a scaled Postgres 17 service seeded by `seed-scaled.mjs`; the last `main` result is kept in the Actions cache for the drift check, and `monitor.json` is uploaded as an artifact. Write cases (Q3-02 to Q5-05) are not covered yet.
   - Local run: create an empty database whose name contains `perf` (owned by the app role), then `DATABASE_URL=postgres://.../smartphone_perf node tests/performance/seed-scaled.mjs` followed by `node tests/performance/monitor.mjs`. The seed **drops schema `public`** and refuses other database names.
   - Default scale is 100,000 users, 10,000 products and 200,000 orders (about 30 s); set `PERF_USERS`, `PERF_PRODUCTS` and `PERF_ORDERS` for the full PT-00 sizes. The seed does not create payments, status history or stock movements, which the read cases do not need.
-  - First scaled run (100k users, 10k products): all cases within budget; Q2-01 is the heaviest at p95 57.6 ms and about 30,500 buffer hits, and Q2-07 uses a Seq Scan (the `%` wildcard search matched no trigram index in this run).
+  - Scaled results (100k users, 10k products) are in "Scaled benchmark and thresholds" above: all cases within budget locally and in CI; Q2-01 is the heaviest (CI p95 52.0 ms, 30,549 buffer hits), and Q2-07 uses a Seq Scan.
 - **k6** or **Artillery** for HTTP load against the Next.js app (login, catalog, cart, checkout flows).
 - **pgbench** with custom scripts for SQL-only runs of Q1 to Q5.
 - **`pg_stat_statements`**, **`pg_stat_activity`** and `EXPLAIN (ANALYZE, BUFFERS)` for query-level evidence.

@@ -145,9 +145,11 @@ Visual regression examples are in [tests/e2e/examples/visual](tests/e2e/examples
 
 Accessibility examples are in [tests/e2e/examples/accessibility](tests/e2e/examples/accessibility/README.md): 26 tests that combine axe-core WCAG 2.2 A/AA scans of 9 page states (plus a self-check) with keyboard, semantics and 320 px reflow checks. They found one real issue: the signed-in header doesn't wrap at 320 px (WCAG 1.4.10), kept visible as a known failure. The README explains the approach, the findings and [how to run them](tests/e2e/examples/accessibility/README.md#how-to-run) (`npm run test:a11y`). They are not part of the 122-test suite or CI.
 
+Database tests are in [tests/e2e/examples/database](tests/e2e/examples/database/README.md): 126 Playwright + TypeScript tests for the **Checkout & Orders** module, with no browser. Each worker builds a throwaway PostgreSQL schema from `schema.sql`, so the tests can commit and run the real `placeOrder()` without touching the app's data. Six levels: schema, constraints at their boundaries, defaults/triggers/view, checkout integration (including fault injection), deterministic concurrency races (overselling, double submit, deadlocks), and an audit of 16 cross-table invariants, each with a negative control. The audit also runs read-only on the live data. They produced 5 findings, kept visible as known failures (for example, a cart product without a stock row is silently left out of the order). The README has the test plan, the findings and [how to run them](tests/e2e/examples/database/README.md#how-to-run) (`npm run test:db`). They are not part of the 122-test suite or CI.
+
 ### Test mindmaps
 
-Seven Mermaid mindmaps give a visual overview, from the whole project down to single tests. They render on GitHub and in the VS Code Markdown preview with white text on colored branches.
+Eight Mermaid mindmaps give a visual overview, from the whole project down to single tests. They render on GitHub and in the VS Code Markdown preview with white text on colored branches.
 
 - [Project mindmap](docs/mindmap.md): a summary of the project with links to all docs, and four diagrams.
   - **Current project:** reference app, database, E2E suite, CI, test design docs, MCP exploratory runs.
@@ -168,6 +170,7 @@ Seven Mermaid mindmaps give a visual overview, from the whole project down to si
 - [BDD support mindmap](tests/e2e/examples/bdd/mindmap.md): BDD and Gherkin, how `playwright-bdd` generates and runs the tests, the setup, the 9 scenarios (12 tests) with their tags, the step definitions, how to run them and the BDD best practices.
 - [Visual tests mindmap](tests/e2e/examples/visual/mindmap.md): what visual tests are, screenshots vs ARIA snapshots, the config, the step-by-step logic of each test, the 9 tests, how they stay stable, how to run and update them, and how they were verified.
 - [Accessibility tests mindmap](tests/e2e/examples/accessibility/mindmap.md): the three testing layers, the axe scan fixture, the logic of each test, the 26 tests mapped to WCAG criteria, the findings, how to run them and how they were verified.
+- [Database tests mindmap](tests/e2e/examples/database/mindmap.md): the Checkout & Orders module, the per-worker schema isolation, the six test levels with their counts, the findings and how to run them.
 
 ## Business Rules
 
@@ -190,6 +193,7 @@ Seven Mermaid mindmaps give a visual overview, from the whole project down to si
 - [BDD support](tests/e2e/examples/bdd/README.md): what BDD and Gherkin are, how `playwright-bdd` runs `.feature` files, 9 example scenarios, setup steps and how to run them
 - [Visual tests](tests/e2e/examples/visual/README.md): screenshot and ARIA snapshot comparison, baselines per OS, 9 example tests, how to run, update and verify them
 - [Accessibility tests](tests/e2e/examples/accessibility/README.md): axe-core WCAG scans plus keyboard, semantics and reflow checks, 26 example tests, findings, how to run and read them
+- [Database tests](tests/e2e/examples/database/README.md): test plan and 126 Playwright tests for the Checkout & Orders database module, covering schema, constraints, triggers, checkout integration, concurrency and an integrity audit, plus findings and how to run them
 - [Framework mindmap](tests/e2e/framework-mindmap.md) and [API tests mindmap](tests/e2e/tests/api/api-tests-mindmap.md): visual overviews of the test suite
 - [OpenAPI contract](docs/openapi.yaml): target REST API for the NestJS backend (a subset is served by the reference app under `/api/v1`)
 - [Project mindmap](docs/mindmap.md): summary, current project and target architecture, customer flow, external services, with links to all docs

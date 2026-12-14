@@ -1,5 +1,7 @@
 # Database testing: complex queries
 
+Queries 1, 4 and 5 below belong to the Checkout & Orders module. They are covered by runnable tests, together with the rest of that module (schema, constraints, concurrency, integrity audit), in [tests/e2e/examples/database](../tests/e2e/examples/database/README.md). Queries 2 and 3 (product listing, cart view) have no runnable tests yet.
+
 ## 1. Checkout stock lock
 
 Source: `frontend/lib/orders.ts`

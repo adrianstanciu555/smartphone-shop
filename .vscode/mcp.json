@@ -11,6 +11,11 @@
      "figma": {
       "url": "https://mcp.figma.com/mcp",
       "type": "http"
+    },
+
+    "postgres": {
+      "command": "npx",
+      "args": ["-y", "@microsoft/postgres-mcp", "run"]
     }
   }
 }

@@ -1,0 +1,19 @@
+{
+  "_comment": "p95_ms: latency budget (proposed targets from docs/database-performance-test-cases.md, pending sign-off). max_buffer_hits: optional, stable on shared CI runners. no_seq_scan: tables that must use an index; only checked when the dataset has at least scaled_min_users users.",
+  "scaled_min_users": 10000,
+  "drift": { "max_increase_ratio": 1.2, "min_increase_ms": 1 },
+  "cases": {
+    "Q1-01": { "p95_ms": 5, "no_seq_scan": ["users"] },
+    "Q1-02": { "p95_ms": 5, "no_seq_scan": ["users"] },
+    "Q1-03": { "p95_ms": 5, "no_seq_scan": ["users"] },
+    "Q2-01": { "p95_ms": 500 },
+    "Q2-02": { "p95_ms": 200 },
+    "Q2-03": { "p95_ms": 200 },
+    "Q2-04": { "p95_ms": 100 },
+    "Q2-07": { "p95_ms": 500 },
+    "Q3-01": { "p95_ms": 5, "no_seq_scan": ["stock_levels"] },
+    "Q3-05": { "p95_ms": 50, "no_seq_scan": ["carts", "cart_items"] },
+    "Q3-06": { "p95_ms": 20, "no_seq_scan": ["carts", "cart_items"] },
+    "Q5-06": { "p95_ms": 50, "no_seq_scan": ["orders"] }
+  }
+}

@@ -8,7 +8,7 @@ Current data is tiny (131 users, 100 products, 21 orders; PostgreSQL 17.11), so 
 
 ### Measured baseline (read-only, warm)
 
-Produced by `node tests/performance/baseline.mjs` (`tests/performance/read-queries.sql` holds the same queries for `psql`). Each case runs 1 warm-up plus 20 measured `EXPLAIN (ANALYZE, BUFFERS)` runs in a read-only transaction; results are saved to `tests/performance/results/baseline.json`. The script was run three times on 2026-12-14 and the figures below are from the last run; p50 varied by under 0.1 ms between runs (Q2-01 by 0.2 ms).
+Produced by `node tests/performance/baseline.mjs` (`tests/performance/read-queries.sql` holds the same queries for `psql`, but with `LIMIT 1` sub-selects instead of the sample values that `cases.mjs` picks, so its plans can show extra Seq Scans). Each case runs 1 warm-up plus 20 measured `EXPLAIN (ANALYZE, BUFFERS)` runs in a read-only transaction; results are saved to `tests/performance/results/baseline.json`. The script was run three times on 2026-12-14 and the figures below are from the last run; p50 varied by under 0.1 ms between runs (Q2-01 by 0.2 ms).
 
 | Case | Query | Rows | Plan | p50 | p95 | Buffer hits |
 |---|---|---|---|---|---|---|
@@ -121,7 +121,10 @@ SELECT
 
 ## Suggested tooling
 
-- **Automated monitor (not implemented yet)**: `tests/performance/` only has an empty `results/` folder, and there is no `perf:monitor` script, `budgets.json` or performance workflow. A future script could time the five queries and compare p95 with a budgets file, running write queries in a rolled-back transaction. On a 100-product dataset it would only detect gross regressions; capacity results need the scaled dataset (PT-00).
+- **Automated monitor (read-only cases)**: `tests/performance/monitor.mjs` runs the same 12 read-only cases as `baseline.mjs` (shared in `cases.mjs`) and checks them against `budgets.json`: p95 latency, and (when the dataset has at least 10,000 users) that Q1, Q3 and Q5-06 use indexes instead of Seq Scans. It exits 1 on a breach and prints a warning when p95 grows more than 20% (and more than 1 ms) against `--compare previous.json`. `.github/workflows/perf.yml` runs it on PRs touching `database/**` or `frontend/lib/**`, on pushes to `main`, and nightly, against a scaled Postgres 17 service seeded by `seed-scaled.mjs`; the last `main` result is kept in the Actions cache for the drift check, and `monitor.json` is uploaded as an artifact. Write cases (Q3-02 to Q5-05) are not covered yet.
+  - Local run: create an empty database whose name contains `perf` (owned by the app role), then `DATABASE_URL=postgres://.../smartphone_perf node tests/performance/seed-scaled.mjs` followed by `node tests/performance/monitor.mjs`. The seed **drops schema `public`** and refuses other database names.
+  - Default scale is 100,000 users, 10,000 products and 200,000 orders (about 30 s); set `PERF_USERS`, `PERF_PRODUCTS` and `PERF_ORDERS` for the full PT-00 sizes. The seed does not create payments, status history or stock movements, which the read cases do not need.
+  - First scaled run (100k users, 10k products): all cases within budget; Q2-01 is the heaviest at p95 57.6 ms and about 30,500 buffer hits, and Q2-07 uses a Seq Scan (the `%` wildcard search matched no trigram index in this run).
 - **k6** or **Artillery** for HTTP load against the Next.js app (login, catalog, cart, checkout flows).
 - **pgbench** with custom scripts for SQL-only runs of Q1 to Q5.
 - **`pg_stat_statements`**, **`pg_stat_activity`** and `EXPLAIN (ANALYZE, BUFFERS)` for query-level evidence.

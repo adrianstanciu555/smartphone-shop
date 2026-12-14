@@ -4,35 +4,38 @@ Source SQL: `frontend/lib` (`users.ts`, `products.ts`, `cart.ts`, `orders.ts`). 
 
 ## Baseline (live DB, 2026-12-14)
 
-Current data is tiny (130 users, 100 products, 20 orders), so Postgres chooses sequential scans and the numbers below are not capacity figures.
+Current data is tiny (131 users, 100 products, 21 orders; PostgreSQL 17.11), so Postgres chooses sequential scans and the numbers below are not capacity figures.
 
-| Query | Plan | Execution time |
-|---|---|---|
-| Q2 catalog search (`ILIKE '%pro%'`) | Seq Scan on `products`; 14 buffer hits | 0.2 ms |
-| Q1 login lookup (unknown email) | Seq Scan on `users` (130 rows removed) | 36.7 ms on first run (cold cache), 5 buffer hits |
+### Measured baseline (read-only, warm)
 
-### Measured baseline (read-only `EXPLAIN (ANALYZE, BUFFERS)`, warm, single run each)
+Produced by `node tests/performance/baseline.mjs` (`tests/performance/read-queries.sql` holds the same queries for `psql`). Each case runs 1 warm-up plus 20 measured `EXPLAIN (ANALYZE, BUFFERS)` runs in a read-only transaction; results are saved to `tests/performance/results/baseline.json`. The script was run three times on 2026-12-14 and the figures below are from the last run; p50 varied by under 0.1 ms between runs (Q2-01 by 0.2 ms).
 
-| Case | Query | Rows | Plan | Execution | Planning | Buffer hits |
+| Case | Query | Rows | Plan | p50 | p95 | Buffer hits |
 |---|---|---|---|---|---|---|
-| Q1-01 | Login lookup, existing email | 1 | Seq Scan `users` | 0.23 ms | 0.11 ms | 5 |
-| Q1-02 | Login lookup, unknown email | 0 | Seq Scan `users` | 0.2 ms warm; 36.7 ms on first (cold) run | 0.14 ms | 5 |
-| Q2-01 | Full catalog list (no filter) | 100 | Hash joins, Seq Scan `products`, `product_images` scanned once per row | 2.31 ms | 0.84 ms | 259 |
-| Q2-03 | Search `ILIKE '%pro%'` | 0 | Seq Scan `products` | 0.20 ms | 15.7 ms (cold) | 14 |
-| Q2-05 | Category and `ILIKE '%a%'` | 15 | Seq Scan `products` | 0.27 ms | 0.44 ms | 5 |
-| Q3-01 | Stock lookup by product | 1 | Seq Scan `stock_levels` | 0.05 ms | 0.17 ms | 3 |
-| Q3-05 | Cart view (2 items) | 2 | Seq Scan `carts`/`cart_items`, then PK index scans | 0.15 ms | 0.92 ms | 14 |
-| Q3-06 | Cart count | 1 | Seq Scan `carts`/`cart_items` | 0.10 ms | 0.29 ms | 2 |
-| Q5-06 | Order history by user | 1 | Index Scan `idx_orders_user` | 0.09 ms | 0.22 ms | 3 |
+| Q1-01 | Login lookup, existing email | 1 | Seq Scan `users` | 0.16 ms | 0.28 ms | 7 |
+| Q1-02 | Login lookup, unknown email | 0 | Seq Scan `users` | 0.15 ms | 0.22 ms | 5 |
+| Q1-03 | Login lookup, mixed-case email (`::citext`) | 1 | Seq Scan `users` | 0.23 ms | 0.39 ms | 7 |
+| Q2-01 | Full catalog list (no filter) | 100 | Seq Scans on `products`, `stock_levels`, `product_images` (once per product) | 1.41 ms | 2.54 ms | 255 |
+| Q2-02 | Category filter | 25 | Seq Scan `products` | 0.05 ms | 0.06 ms | 6 |
+| Q2-03 | Search `ILIKE '%pro%'` | 0 | Seq Scan `products` | 0.22 ms | 0.23 ms | 4 |
+| Q2-04 | Search, no match | 0 | Seq Scan `products` | 0.13 ms | 0.21 ms | 4 |
+| Q2-07 | Search with `%` wildcard | 0 | Seq Scan `products` | 0.14 ms | 0.24 ms | 4 |
+| Q3-01 | Stock lookup by product | 1 | Seq Scan `stock_levels` | 0.02 ms | 0.03 ms | 3 |
+| Q3-05 | Cart view | 1 | Seq Scan `carts`/`cart_items`, then PK index scans | 0.09 ms | 0.16 ms | 9 |
+| Q3-06 | Cart count | 1 | Seq Scan `carts`/`cart_items` | 0.06 ms | 0.10 ms | 5 |
+| Q5-06 | Order history by user | 1 | Index Scan `idx_orders_user` | 0.04 ms | 0.05 ms | 3 |
+
+The first (cold-cache) executions are not part of these figures; earlier single runs saw 36.7 ms for the first login lookup and 15.7 ms planning for the first search.
 
 Not measured: Q3-02/03/04, Q4-* and Q5-01 to Q5-05 write data or take row locks (`FOR UPDATE`), which a read-only session cannot do. They need the isolated copy from PT-00.
 
 Observations:
 - All measured queries run in under 3 ms on the current data, so any budget in this document is met today.
-- The full catalog list (Q2-01) is the heaviest: 259 buffer hits, about 10x the others. 200 of them come from the image lookup, which scans `product_images` once per product (100 times). The planner prefers Seq Scans at this size, so `idx_product_images_product` is unused.
+- The full catalog list (Q2-01) is the heaviest: 255 buffer hits, about 40 times the single-row lookups. About 200 of them come from the image lookup, which scans `product_images` once per product (100 times). The planner prefers Seq Scans at this size, so `idx_product_images_product` is unused.
+- `upper(email)` is `text`, so Q1-03 needs a `::citext` cast to compare case-insensitively; without it the query returns no rows.
 - The `product_availability` view joins `products` and `stock_levels` a second time in the same query, so the plan reads both tables twice.
 - Q3-01 and Q1 use Seq Scans only because the tables are small. At scale they must switch to the index (the Q1 and Q3 pass criteria above check this).
-- Single runs are indicative only. Take the median of 5 runs when repeating (PT-01).
+- Take the median of at least 5 runs when repeating (PT-01); a single run is indicative only.
 
 Every test below must therefore run on a **scaled dataset** (see PT-00) before its results are meaningful.
 
@@ -49,10 +52,12 @@ Every test below must therefore run on a **scaled dataset** (see PT-00) before i
 | ID | Scenario | Load | Pass criteria |
 |---|---|---|---|
 | Q1-01 | Existing email, single query | 1 user, 1,000 sequential | p95 < 5 ms; plan uses the unique email index (Index Scan, not Seq Scan) |
-| Q1-02 | Unknown email (worst case) | same | p95 < 5 ms; no Seq Scan on `users` |
-| Q1-03 | Mixed-case email (citext) | same | Same plan and latency as Q1-01 |
-| Q1-04 | Login burst | 200 concurrent logins for 60 s | p95 < 300 ms end to end; error rate < 1%; no pool exhaustion (`connection timeout` errors = 0) |
-| Q1-05 | Credential-stuffing pattern | 50 req/s of unknown emails for 5 min | DB CPU stable; p95 does not degrade over time |
+| Q1-02 | Unknown email, lookup query only | same | p95 < 5 ms; no Seq Scan on `users` |
+| Q1-03 | Mixed-case email (citext) | same | Same plan and latency as Q1-01 (the app already lowercases, so also test the query directly with mixed case) |
+| Q1-04 | Login burst, existing users | 200 concurrent logins for 60 s | p95 < 300 ms end to end (includes argon2 verification, which is CPU-bound in the app, so also record DB time separately); error rate < 1%; no pool exhaustion (`connection timeout` errors = 0) |
+| Q1-05 | Unknown-email pattern | 50 req/s of unknown emails for 5 min | Note: `loginOrRegister` **creates an account** for each unknown email (`INSERT ... ON CONFLICT (email) DO NOTHING`), so this grows `users` and is a write test. Run only on the scaled copy; DB CPU stable, p95 does not degrade as `users` and the index grow |
+| Q1-06 | Same new email, concurrent | 50 concurrent first logins with one email | Exactly one user row; no unique-violation errors surface; the losers fall through to the password check |
+| Q1-07 | `last_login_at` update | 200 concurrent logins for 60 s, mixed users | `UPDATE users ... WHERE id` uses the primary key; p95 < 10 ms; no lock waits |
 
 ## Q2 Catalog listing and search (`products.ts`: `listProducts`)
 
@@ -72,8 +77,8 @@ Every test below must therefore run on a **scaled dataset** (see PT-00) before i
 |---|---|---|---|
 | Q3-01 | Stock check by product | 1,000 sequential | p95 < 5 ms (primary key lookup on `stock_levels`) |
 | Q3-02 | Add new item | 100 concurrent users, each its own cart, 60 s | p95 < 150 ms; error rate 0% |
-| Q3-03 | Repeat add of the same item (`ON CONFLICT DO UPDATE`) | 50 concurrent on the same cart and product | No deadlocks; final quantity valid and never above available stock |
-| Q3-04 | Get-or-create active cart | 100 concurrent first-time users | Never two active carts per user (`uq_carts_active_user`); no unique-violation errors surface to the user |
+| Q3-03 | Repeat add of the same item (`ON CONFLICT DO UPDATE`) | 50 concurrent on the same cart and product | No deadlocks; final quantity valid and never above available stock. `addToCart` locks the cart row (`FOR UPDATE`) before reading the item, so requests should serialize; check lock wait p95 < 500 ms |
+| Q3-04 | Get-or-create active cart (`INSERT ... ON CONFLICT DO NOTHING`, then `SELECT ... FOR UPDATE`) | 100 concurrent first-time users, plus 20 concurrent requests for one user | Never two active carts per user (`uq_carts_active_user`); no unique-violation errors surface to the user |
 | Q3-05 | Cart view (join `cart_items`, `products`, `brands`) | Carts with 1, 10, 50 items | p95 < 50 ms; scales roughly linearly |
 | Q3-06 | Header cart count (`sum(quantity)`) | 500 req/s for 60 s | p95 < 20 ms, since it runs on every page |
 
@@ -84,7 +89,7 @@ Every test below must therefore run on a **scaled dataset** (see PT-00) before i
 | Q4-01 | Single checkout, 3 items | 1 user | Transaction p95 < 300 ms |
 | Q4-02 | Oversell race | 50 users check out the same product with stock 10 at the same time | Exactly 10 succeed, 40 get `insufficient_stock`; `quantity_on_hand` = 0, never negative |
 | Q4-03 | Hot product contention | 200 checkouts over 5 products with 1,000 stock each | No deadlocks; lock wait p95 < 1 s; check `pg_stat_activity` for long `Lock` waits |
-| Q4-04 | Lock ordering | 100 concurrent checkouts with the same products in different order | 0 deadlock errors (locks must be taken in a consistent order) |
+| Q4-04 | Lock ordering | 100 concurrent checkouts with the same products added to carts in different order | 0 deadlock errors (the query uses `ORDER BY ci.product_id` before `FOR UPDATE OF s`, so locks are taken in a consistent order; a regression removing it must fail this test) |
 | Q4-05 | Throughput ramp | 10 to 200 concurrent users in steps for 10 min | Find the knee where p95 > 1 s; record orders per second |
 | Q4-06 | Pool saturation | Concurrent checkouts above the pool size | Requests queue instead of failing; no leaked connections after the run |
 
@@ -116,7 +121,7 @@ SELECT
 
 ## Suggested tooling
 
-- **Automated monitor (`npm run perf:monitor` in `frontend`)**: `frontend/scripts/perf-monitor.ts` times the five queries and compares p95 with `tests/performance/budgets.json`. Write queries run in a rolled-back transaction. It runs daily and on query changes through `.github/workflows/db-performance.yml`. `PERF_SEED=true` creates a sample cart, and only works on a local database. On a 100-product dataset it only detects gross regressions; run it on the scaled dataset (PT-00) for capacity results.
+- **Automated monitor (not implemented yet)**: `tests/performance/` only has an empty `results/` folder, and there is no `perf:monitor` script, `budgets.json` or performance workflow. A future script could time the five queries and compare p95 with a budgets file, running write queries in a rolled-back transaction. On a 100-product dataset it would only detect gross regressions; capacity results need the scaled dataset (PT-00).
 - **k6** or **Artillery** for HTTP load against the Next.js app (login, catalog, cart, checkout flows).
 - **pgbench** with custom scripts for SQL-only runs of Q1 to Q5.
 - **`pg_stat_statements`**, **`pg_stat_activity`** and `EXPLAIN (ANALYZE, BUFFERS)` for query-level evidence.

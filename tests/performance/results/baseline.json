@@ -1,0 +1,132 @@
+{
+  "date": "2026-12-14T14:56:47.729Z",
+  "runs": 20,
+  "dataset": {
+    "users": "131",
+    "products": "100",
+    "orders": "21",
+    "version": "PostgreSQL 17.11 on x86_64-windows, compiled by msvc-19.44.35229, 64-bit"
+  },
+  "results": [
+    {
+      "id": "Q1-01",
+      "name": "Login lookup, existing email",
+      "p50_ms": 0.161,
+      "p95_ms": 0.284,
+      "max_ms": 0.306,
+      "rows": 1,
+      "buffers_hit": 7,
+      "scans": "Seq Scan users"
+    },
+    {
+      "id": "Q1-02",
+      "name": "Login lookup, unknown email",
+      "p50_ms": 0.15,
+      "p95_ms": 0.221,
+      "max_ms": 0.294,
+      "rows": 0,
+      "buffers_hit": 5,
+      "scans": "Seq Scan users"
+    },
+    {
+      "id": "Q1-03",
+      "name": "Login lookup, mixed-case email",
+      "p50_ms": 0.229,
+      "p95_ms": 0.392,
+      "max_ms": 0.404,
+      "rows": 1,
+      "buffers_hit": 7,
+      "scans": "Seq Scan users"
+    },
+    {
+      "id": "Q2-01",
+      "name": "Full catalog list",
+      "p50_ms": 1.413,
+      "p95_ms": 2.541,
+      "max_ms": 2.733,
+      "rows": 100,
+      "buffers_hit": 255,
+      "scans": "Seq Scan products; Index Only Scan brands; Seq Scan stock_levels; Seq Scan product_images"
+    },
+    {
+      "id": "Q2-02",
+      "name": "Category filter",
+      "p50_ms": 0.046,
+      "p95_ms": 0.055,
+      "max_ms": 0.056,
+      "rows": 25,
+      "buffers_hit": 6,
+      "scans": "Seq Scan products"
+    },
+    {
+      "id": "Q2-03",
+      "name": "Name search ILIKE '%pro%'",
+      "p50_ms": 0.22,
+      "p95_ms": 0.231,
+      "max_ms": 0.253,
+      "rows": 0,
+      "buffers_hit": 4,
+      "scans": "Seq Scan products"
+    },
+    {
+      "id": "Q2-04",
+      "name": "Search, no match",
+      "p50_ms": 0.129,
+      "p95_ms": 0.212,
+      "max_ms": 0.226,
+      "rows": 0,
+      "buffers_hit": 4,
+      "scans": "Seq Scan products"
+    },
+    {
+      "id": "Q2-07",
+      "name": "Search with % wildcard",
+      "p50_ms": 0.135,
+      "p95_ms": 0.237,
+      "max_ms": 0.244,
+      "rows": 0,
+      "buffers_hit": 4,
+      "scans": "Seq Scan products"
+    },
+    {
+      "id": "Q3-01",
+      "name": "Stock check by product",
+      "p50_ms": 0.024,
+      "p95_ms": 0.034,
+      "max_ms": 0.038,
+      "rows": 1,
+      "buffers_hit": 3,
+      "scans": "Seq Scan stock_levels; Seq Scan products"
+    },
+    {
+      "id": "Q3-05",
+      "name": "Cart view",
+      "p50_ms": 0.093,
+      "p95_ms": 0.157,
+      "max_ms": 0.37,
+      "rows": 1,
+      "buffers_hit": 9,
+      "scans": "Seq Scan carts; Seq Scan cart_items; Index Scan products; Index Scan brands"
+    },
+    {
+      "id": "Q3-06",
+      "name": "Cart count",
+      "p50_ms": 0.058,
+      "p95_ms": 0.096,
+      "max_ms": 0.176,
+      "rows": 1,
+      "buffers_hit": 5,
+      "scans": "Seq Scan carts; Seq Scan cart_items"
+    },
+    {
+      "id": "Q5-06",
+      "name": "Order history by user",
+      "p50_ms": 0.035,
+      "p95_ms": 0.048,
+      "max_ms": 0.064,
+      "rows": 1,
+      "buffers_hit": 3,
+      "scans": "Index Scan orders; Seq Scan orders"
+    }
+  ]
+}

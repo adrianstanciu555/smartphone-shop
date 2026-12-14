@@ -2,7 +2,7 @@
 
 Runnable database tests for the Smartphone Shop, written with Playwright and TypeScript. They cover one module end to end at the database level: **Checkout & Orders**. The tests check the schema, constraints, defaults and triggers, run the real checkout code (`placeOrder()` and `getOrder()` from [frontend/lib/orders.ts](../../../../frontend/lib/orders.ts)) against PostgreSQL, race checkouts against each other, and audit data integrity, including a read-only audit of the live data. No browser or web server is used. These tests are kept separate from the 122-test main suite.
 
-Visual overview: [database tests mindmap](mindmap.md). The query-level test design for the whole database is in [docs/database_testing.md](../../../../docs/database_testing.md).
+Visual overview: [database tests mindmap](mindmap.md). Latest results and recommendations: [test execution report](test-execution-report.md). The query-level test design for the whole database is in [docs/database_testing.md](../../../../docs/database_testing.md).
 
 ## Why this module
 
